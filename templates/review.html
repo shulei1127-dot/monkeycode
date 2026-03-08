@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>记忆复习 - 背单词</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">背单词</div>
+        <div class="nav-links">
+            <a href="/">单词书</a>
+            <a href="/daily">每日学习</a>
+            <a href="/test">拼写测试</a>
+            <a href="/review" class="active">复习</a>
+            <a href="/profile">个人中心</a>
+        </div>
+        <button class="theme-toggle" id="themeToggle">
+            <span class="icon">🌙</span>
+        </button>
+    </nav>
+
+    <main class="container">
+        <section class="review-start" id="reviewStart">
+            <div class="progress-bar">
+                <div class="progress-text">
+                    <span>复习进度</span>
+                    <span id="reviewProgress">0 / 0</span>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="reviewProgressFill" style="width: 0%"></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="word-card" id="reviewCard">
+            <div class="word-content">
+                <div class="word-english" id="reviewEnglish">loading...</div>
+                <div class="word-phonetic" id="reviewPhonetic"></div>
+                <div class="word-chinese" id="reviewChinese"></div>
+                <div class="word-example" id="reviewExample"></div>
+                <div class="review-count">复习次数: <span id="reviewCount">0</span></div>
+            </div>
+            <div class="word-actions">
+                <button class="btn btn-primary btn-large" onclick="showReviewAnswer()">显示答案</button>
+                <div class="review-buttons" id="reviewButtons" style="display: none;">
+                    <button class="btn btn-outline btn-review forgot" onclick="rateWord(0)">
+                        忘记
+                    </button>
+                    <button class="btn btn-outline btn-review vague" onclick="rateWord(1)">
+                        模糊
+                    </button>
+                    <button class="btn btn-outline btn-review known" onclick="rateWord(2)">
+                        认识
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="completion" id="reviewComplete" style="display: none;">
+            <div class="completion-icon">🎊</div>
+            <h2>今日复习完成！</h2>
+            <p>太棒了！你已经完成了今日的复习任务</p>
+            <div class="action-buttons">
+                <a href="/daily" class="btn btn-primary">开始今日学习</a>
+                <a href="/" class="btn btn-outline">返回首页</a>
+            </div>
+        </section>
+
+        <section class="no-review" id="noReview" style="display: none;">
+            <div class="empty-state">
+                <div class="empty-icon">✅</div>
+                <h2>今日复习已完成</h2>
+                <p>暂时没有需要复习的单词</p>
+                <p class="hint">根据记忆曲线算法，单词会在适当的时间出现</p>
+                <a href="/daily" class="btn btn-primary">开始新词学习</a>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/js/app.js"></script>
+    <script src="/static/js/theme.js"></script>
+    <script>
+        let reviewWords = [];
+        let currentReviewIndex = 0;
+
+        async function loadReviewWords() {
+            try {
+                const response = await fetch('/api/review/words');
+                const data = await response.json();
+                reviewWords = data.words;
+                
+                if (reviewWords.length === 0) {
+                    document.getElementById('reviewCard').style.display = 'none';
+                    document.getElementById('noReview').style.display = 'block';
+                    return;
+                }
+                
+                currentReviewIndex = 0;
+                updateReviewProgress();
+                showReviewWord();
+            } catch (error) {
+                console.error('Failed to load review words:', error);
+            }
+        }
+
+        function showReviewWord() {
+            const word = reviewWords[currentReviewIndex];
+            document.getElementById('reviewEnglish').textContent = word.english;
+            document.getElementById('reviewPhonetic').textContent = word.phonetic;
+            document.getElementById('reviewChinese').textContent = word.chinese;
+            document.getElementById('reviewExample').textContent = word.example;
+            document.getElementById('reviewCount').textContent = word.review_count;
+            
+            document.querySelector('.word-content').classList.remove('revealed');
+            document.querySelector('.word-actions button:first-child').style.display = 'inline-block';
+            document.getElementById('reviewButtons').style.display = 'none';
+        }
+
+        function showReviewAnswer() {
+            document.querySelector('.word-content').classList.add('revealed');
+            document.querySelector('.word-actions button:first-child').style.display = 'none';
+            document.getElementById('reviewButtons').style.display = 'flex';
+        }
+
+        async function rateWord(rememberLevel) {
+            const word = reviewWords[currentReviewIndex];
+            
+            try {
+                await fetch('/api/review/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        word_id: word.id,
+                        remember_level: rememberLevel
+                    })
+                });
+                
+                currentReviewIndex++;
+                updateReviewProgress();
+                
+                if (currentReviewIndex >= reviewWords.length) {
+                    document.getElementById('reviewCard').style.display = 'none';
+                    document.getElementById('reviewComplete').style.display = 'block';
+                } else {
+                    showReviewWord();
+                }
+            } catch (error) {
+                console.error('Failed to update review:', error);
+            }
+        }
+
+        function updateReviewProgress() {
+            const total = reviewWords.length;
+            const current = currentReviewIndex;
+            const percentage = total > 0 ? (current / total) * 100 : 0;
+            
+            document.getElementById('reviewProgress').textContent = `${current} / ${total}`;
+            document.getElementById('reviewProgressFill').style.width = percentage + '%';
+        }
+
+        loadReviewWords();
+    </script>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人中心 - 背单词</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">背单词</div>
+        <div class="nav-links">
+            <a href="/">单词书</a>
+            <a href="/daily">每日学习</a>
+            <a href="/test">拼写测试</a>
+            <a href="/review">复习</a>
+            <a href="/profile" class="active">个人中心</a>
+        </div>
+        <button class="theme-toggle" id="themeToggle">
+            <span class="icon">🌙</span>
+        </button>
+    </nav>
+
+    <main class="container">
+        <section class="profile-header">
+            <h1>个人中心</h1>
+        </section>
+
+        <section class="stats-section">
+            <h2>学习统计</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon">📚</div>
+                    <div class="stat-value" id="totalLearned">0</div>
+                    <div class="stat-label">已学单词</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">🔥</div>
+                    <div class="stat-value" id="streakDays">0</div>
+                    <div class="stat-label">连续学习</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">📖</div>
+                    <div class="stat-value" id="todayLearned">0</div>
+                    <div class="stat-label">今日学习</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon">📝</div>
+                    <div class="stat-value" id="testScore">0</div>
+                    <div class="stat-label">测试得分</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="actions-section">
+            <h2>操作</h2>
+            <div class="action-grid">
+                <button class="action-card" onclick="exportData()">
+                    <div class="action-icon">📥</div>
+                    <div class="action-text">
+                        <div class="action-title">导出学习数据</div>
+                        <div class="action-desc">下载您的学习记录为 CSV 文件</div>
+                    </div>
+                </button>
+            </div>
+        </section>
+
+        <section class="theme-section">
+            <h2>显示设置</h2>
+            <div class="theme-options">
+                <button class="theme-option active" id="lightMode" onclick="setTheme('light')">
+                    <span class="theme-icon">☀️</span>
+                    <span>浅色模式</span>
+                </button>
+                <button class="theme-option" id="darkMode" onclick="setTheme('dark')">
+                    <span class="theme-icon">🌙</span>
+                    <span>深色模式</span>
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/js/app.js"></script>
+    <script src="/static/js/theme.js"></script>
+    <script>
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const stats = await response.json();
+                
+                document.getElementById('totalLearned').textContent = stats.total_learned;
+                document.getElementById('streakDays').textContent = stats.streak_days;
+                document.getElementById('todayLearned').textContent = stats.today_learned;
+                document.getElementById('testScore').textContent = stats.test_score > 0 ? Math.round(stats.test_score) + '%' : '--';
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+            }
+        }
+
+        async function setTheme(theme) {
+            try {
+                await fetch('/api/user/theme', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ theme: theme })
+                });
+                
+                applyTheme(theme);
+                
+                document.getElementById('lightMode').classList.toggle('active', theme === 'light');
+                document.getElementById('darkMode').classList.toggle('active', theme === 'dark');
+            } catch (error) {
+                console.error('Failed to set theme:', error);
+            }
+        }
+
+        function exportData() {
+            window.location.href = '/api/export';
+        }
+
+        async function init() {
+            await loadTheme();
+            loadStats();
+        }
+
+        init();
+    </script>
+</body>
+</html>

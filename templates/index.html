@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>背单词 - 选择单词书</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">背单词</div>
+        <div class="nav-links">
+            <a href="/" class="active">单词书</a>
+            <a href="/daily">每日学习</a>
+            <a href="/test">拼写测试</a>
+            <a href="/review">复习</a>
+            <a href="/profile">个人中心</a>
+        </div>
+        <button class="theme-toggle" id="themeToggle">
+            <span class="icon">🌙</span>
+        </button>
+    </nav>
+
+    <main class="container">
+        <section class="hero">
+            <h1>选择你的单词书</h1>
+            <p>开启你的英语学习之旅</p>
+        </section>
+
+        <section class="wordbook-grid" id="wordbookGrid">
+            <!-- 单词书卡片将通过 JS 动态加载 -->
+            <div class="loading">加载中...</div>
+        </section>
+
+        <section class="selected-book" id="selectedBook" style="display: none;">
+            <h2>已选单词书</h2>
+            <div class="book-card selected">
+                <h3 id="selectedName"></h3>
+                <p id="selectedInfo"></p>
+                <a href="/daily" class="btn btn-primary">开始学习</a>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/js/app.js"></script>
+    <script src="/static/js/theme.js"></script>
+    <script>
+        async function loadWordbooks() {
+            try {
+                const response = await fetch('/api/wordbooks');
+                const wordbooks = await response.json();
+                
+                const grid = document.getElementById('wordbookGrid');
+                grid.innerHTML = '';
+                
+                wordbooks.forEach(book => {
+                    const card = document.createElement('div');
+                    card.className = 'book-card';
+                    card.innerHTML = `
+                        <h3>${book.name}</h3>
+                        <div class="book-meta">
+                            <span class="level level-${book.level}">${getLevelText(book.level)}</span>
+                            <span class="count">${book.word_count} 个单词</span>
+                        </div>
+                        <button class="btn btn-outline" onclick="selectWordbook(${book.id}, '${book.name}', ${book.word_count}, '${book.level}')">
+                            选择
+                        </button>
+                    `;
+                    grid.appendChild(card);
+                });
+
+                const userRes = await fetch('/api/user');
+                const userData = await userRes.json();
+                if (userData.selected_wordbook) {
+                    const selectedId = parseInt(userData.selected_wordbook);
+                    const selectedBook = wordbooks.find(b => b.id === selectedId);
+                    if (selectedBook) {
+                        document.getElementById('selectedBook').style.display = 'block';
+                        document.getElementById('selectedName').textContent = selectedBook.name;
+                        document.getElementById('selectedInfo').textContent = 
+                            `${getLevelText(selectedBook.level)} · ${selectedBook.word_count} 个单词`;
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to load wordbooks:', error);
+                document.getElementById('wordbookGrid').innerHTML = '<div class="error">加载失败，请刷新页面</div>';
+            }
+        }
+
+        function getLevelText(level) {
+            const map = { 'easy': '简单', 'medium': '中等', 'hard': '困难', 'expert': '专家' };
+            return map[level] || level;
+        }
+
+        async function selectWordbook(id, name, count, level) {
+            try {
+                await fetch('/api/wordbook/select', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ wordbook_id: id })
+                });
+                
+                document.getElementById('selectedBook').style.display = 'block';
+                document.getElementById('selectedName').textContent = name;
+                document.getElementById('selectedInfo').textContent = `${getLevelText(level)} · ${count} 个单词`;
+                
+                showToast('已选择 ' + name);
+            } catch (error) {
+                console.error('Failed to select wordbook:', error);
+                showToast('选择失败', 'error');
+            }
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.classList.add('show'), 10);
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 2000);
+        }
+
+        loadWordbooks();
+    </script>
+</body>
+</html>

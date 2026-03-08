@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>每日学习 - 背单词</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">背单词</div>
+        <div class="nav-links">
+            <a href="/">单词书</a>
+            <a href="/daily" class="active">每日学习</a>
+            <a href="/test">拼写测试</a>
+            <a href="/review">复习</a>
+            <a href="/profile">个人中心</a>
+        </div>
+        <button class="theme-toggle" id="themeToggle">
+            <span class="icon">🌙</span>
+        </button>
+    </nav>
+
+    <main class="container">
+        <div class="progress-bar">
+            <div class="progress-text">
+                <span>今日进度</span>
+                <span id="progressCount">0 / 20</span>
+            </div>
+            <div class="progress-track">
+                <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <section class="word-card" id="wordCard">
+            <div class="word-content">
+                <div class="word-english" id="wordEnglish">loading...</div>
+                <div class="word-phonetic" id="wordPhonetic"></div>
+                <div class="word-chinese" id="wordChinese"></div>
+                <div class="word-example" id="wordExample"></div>
+            </div>
+            <div class="word-actions">
+                <button class="btn btn-primary btn-large" onclick="showAnswer()">显示答案</button>
+                <button class="btn btn-outline btn-large" onclick="nextWord()" id="nextBtn" style="display: none;">下一个</button>
+            </div>
+        </section>
+
+        <section class="completion" id="completion" style="display: none;">
+            <div class="completion-icon">🎉</div>
+            <h2>今日学习完成！</h2>
+            <p>你已完成了今日的单词学习任务</p>
+            <div class="stats-grid">
+                <div class="stat-item">
+                    <span class="stat-value" id="todayLearned">0</span>
+                    <span class="stat-label">今日学习</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value" id="totalLearned">0</span>
+                    <span class="stat-label">累计学习</span>
+                </div>
+            </div>
+            <div class="action-buttons">
+                <a href="/test" class="btn btn-primary">开始测试</a>
+                <a href="/" class="btn btn-outline">返回首页</a>
+            </div>
+        </section>
+
+        <section class="no-selection" id="noSelection" style="display: none;">
+            <div class="empty-state">
+                <div class="empty-icon">📚</div>
+                <h2>请先选择单词书</h2>
+                <p>在开始每日学习之前，请先选择一本单词书</p>
+                <a href="/" class="btn btn-primary">选择单词书</a>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/js/app.js"></script>
+    <script src="/static/js/theme.js"></script>
+    <script>
+        let currentWords = [];
+        let currentIndex = 0;
+        let learnedWordIds = [];
+
+        async function loadDailyWords() {
+            try {
+                const response = await fetch('/api/daily/words');
+                if (!response.ok) {
+                    const error = await response.json();
+                    if (error.error && error.error.includes('select a word book')) {
+                        showNoSelection();
+                        return;
+                    }
+                    throw new Error(error.error);
+                }
+                
+                const data = await response.json();
+                currentWords = data.words;
+                learnedWordIds = [];
+                
+                updateProgress(data.progress);
+                
+                if (currentWords.length === 0) {
+                    showCompletion();
+                    return;
+                }
+                
+                currentIndex = 0;
+                showWord();
+            } catch (error) {
+                console.error('Failed to load daily words:', error);
+                showNoSelection();
+            }
+        }
+
+        function showWord() {
+            const word = currentWords[currentIndex];
+            document.getElementById('wordEnglish').textContent = word.english;
+            document.getElementById('wordPhonetic').textContent = word.phonetic;
+            document.getElementById('wordChinese').textContent = word.chinese;
+            document.getElementById('wordExample').textContent = word.example;
+            
+            document.querySelector('.word-content').classList.remove('revealed');
+            document.querySelector('.word-actions').querySelector('button:first-child').style.display = 'inline-block';
+            document.getElementById('nextBtn').style.display = 'none';
+        }
+
+        function showAnswer() {
+            document.querySelector('.word-content').classList.add('revealed');
+            document.querySelector('.word-actions').querySelector('button:first-child').style.display = 'none';
+            document.getElementById('nextBtn').style.display = 'inline-block';
+            
+            learnedWordIds.push(currentWords[currentIndex].id);
+        }
+
+        async function nextWord() {
+            currentIndex++;
+            updateProgress(currentIndex);
+            
+            if (currentIndex >= currentWords.length) {
+                await saveProgress();
+                showCompletion();
+            } else {
+                showWord();
+            }
+        }
+
+        function updateProgress(count) {
+            const total = 20;
+            const percentage = Math.min((count / total) * 100, 100);
+            document.getElementById('progressCount').textContent = `${count} / ${total}`;
+            document.getElementById('progressFill').style.width = percentage + '%';
+        }
+
+        async function saveProgress() {
+            try {
+                await fetch('/api/daily/progress', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ word_ids: learnedWordIds })
+                });
+            } catch (error) {
+                console.error('Failed to save progress:', error);
+            }
+        }
+
+        function showCompletion() {
+            document.getElementById('wordCard').style.display = 'none';
+            document.getElementById('completion').style.display = 'block';
+            loadStats();
+        }
+
+        function showNoSelection() {
+            document.getElementById('wordCard').style.display = 'none';
+            document.getElementById('noSelection').style.display = 'block';
+        }
+
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const stats = await response.json();
+                document.getElementById('todayLearned').textContent = stats.today_learned;
+                document.getElementById('totalLearned').textContent = stats.total_learned;
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+            }
+        }
+
+        loadDailyWords();
+    </script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>拼写测试 - 背单词</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-brand">背单词</div>
+        <div class="nav-links">
+            <a href="/">单词书</a>
+            <a href="/daily">每日学习</a>
+            <a href="/test" class="active">拼写测试</a>
+            <a href="/review">复习</a>
+            <a href="/profile">个人中心</a>
+        </div>
+        <button class="theme-toggle" id="themeToggle">
+            <span class="icon">🌙</span>
+        </button>
+    </nav>
+
+    <main class="container">
+        <section class="test-start" id="testStart">
+            <div class="empty-state">
+                <div class="empty-icon">✍️</div>
+                <h2>拼写测试</h2>
+                <p>根据中文释义和例句，拼写出正确的</p>
+                <p英文单词 class="hint">需要至少学习 5 个单词后才能开始测试</p>
+                <button class="btn btn-primary btn-large" onclick="startTest()">开始测试</button>
+            </div>
+        </section>
+
+        <section class="test-card" id="testCard" style="display: none;">
+            <div class="test-progress">
+                <span id="testProgress">1 / 10</span>
+            </div>
+            
+            <div class="test-question">
+                <div class="test-chinese" id="testChinese"></div>
+                <div class="test-example" id="testExample"></div>
+            </div>
+            
+            <div class="test-input">
+                <input type="text" id="answerInput" placeholder="请输入英文单词" autocomplete="off">
+                <button class="btn btn-primary" onclick="submitAnswer()">提交</button>
+            </div>
+            
+            <div class="test-feedback" id="testFeedback" style="display: none;">
+                <div class="feedback-content" id="feedbackContent"></div>
+                <button class="btn btn-primary" onclick="nextTest()">下一个</button>
+            </div>
+        </section>
+
+        <section class="test-result" id="testResult" style="display: none;">
+            <div class="completion-icon" id="resultIcon">📝</div>
+            <h2>测试完成！</h2>
+            <div class="score-display">
+                <span class="score-value" id="scoreValue">0</span>
+                <span class="score-label">分</span>
+            </div>
+            <div class="score-detail">
+                正确 <span id="correctCount">0</span> / <span id="totalCount">0</span>
+            </div>
+            <div class="wrong-words" id="wrongWords" style="display: none;">
+                <h3>错误单词</h3>
+                <ul id="wrongWordList"></ul>
+            </div>
+            <div class="action-buttons">
+                <button class="btn btn-primary" onclick="startTest()">再次测试</button>
+                <a href="/" class="btn btn-outline">返回首页</a>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/js/app.js"></script>
+    <script src="/static/js/theme.js"></script>
+    <script>
+        let testQuestions = [];
+        let currentTestIndex = 0;
+        let answers = [];
+
+        async function startTest() {
+            try {
+                const response = await fetch('/api/test/generate');
+                if (!response.ok) {
+                    const error = await response.json();
+                    if (error.error && error.error.includes('Need at least')) {
+                        alert('需要至少学习 5 个单词后才能开始测试');
+                        return;
+                    }
+                    throw new Error(error.error);
+                }
+                
+                const data = await response.json();
+                testQuestions = data.tests;
+                currentTestIndex = 0;
+                answers = [];
+                
+                document.getElementById('testStart').style.display = 'none';
+                document.getElementById('testResult').style.display = 'none';
+                document.getElementById('testCard').style.display = 'block';
+                
+                showTestQuestion();
+            } catch (error) {
+                console.error('Failed to start test:', error);
+                alert('请先选择单词书并学习一些单词');
+            }
+        }
+
+        function showTestQuestion() {
+            const question = testQuestions[currentTestIndex];
+            document.getElementById('testProgress').textContent = `${currentTestIndex + 1} / ${testQuestions.length}`;
+            document.getElementById('testChinese').textContent = question.chinese;
+            document.getElementById('testExample').textContent = question.example;
+            document.getElementById('answerInput').value = '';
+            document.getElementById('answerInput').focus();
+            document.getElementById('testFeedback').style.display = 'none';
+        }
+
+        async function submitAnswer() {
+            const question = testQuestions[currentTestIndex];
+            const userAnswer = document.getElementById('answerInput').value.trim();
+            const isCorrect = userAnswer.toLowerCase() === question.correct_english.toLowerCase();
+            
+            answers.push({
+                word_id: question.id,
+                answer: userAnswer,
+                correct: isCorrect
+            });
+            
+            const feedback = document.getElementById('feedbackContent');
+            if (isCorrect) {
+                feedback.innerHTML = '<div class="feedback-correct">✓ 回答正确</div>';
+            } else {
+                feedback.innerHTML = `
+                    <div class="feedback-wrong">✗ 回答错误</div>
+                    <div class="correct-answer">正确答案: ${question.correct_english}</div>
+                `;
+            }
+            
+            document.getElementById('testFeedback').style.display = 'block';
+        }
+
+        async function nextTest() {
+            currentTestIndex++;
+            
+            if (currentTestIndex >= testQuestions.length) {
+                await submitTestResults();
+            } else {
+                showTestQuestion();
+            }
+        }
+
+        async function submitTestResults() {
+            try {
+                const response = await fetch('/api/test/submit', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ answers: answers })
+                });
+                
+                const result = await response.json();
+                
+                document.getElementById('testCard').style.display = 'none';
+                document.getElementById('testResult').style.display = 'block';
+                
+                document.getElementById('scoreValue').textContent = Math.round(result.score);
+                document.getElementById('correctCount').textContent = result.correct;
+                document.getElementById('totalCount').textContent = result.total;
+                
+                if (result.score >= 80) {
+                    document.getElementById('resultIcon').textContent = '🎉';
+                } else if (result.score >= 60) {
+                    document.getElementById('resultIcon').textContent = '👍';
+                } else {
+                    document.getElementById('resultIcon').textContent = '💪';
+                }
+                
+                const wrongWordsDiv = document.getElementById('wrongWords');
+                const wrongList = document.getElementById('wrongWordList');
+                
+                if (result.wrong_words && result.wrong_words.length > 0) {
+                    wrongWordsDiv.style.display = 'block';
+                    wrongList.innerHTML = result.wrong_words.map(word => `<li>${word}</li>`).join('');
+                } else {
+                    wrongWordsDiv.style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Failed to submit test results:', error);
+            }
+        }
+
+        document.getElementById('answerInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                if (document.getElementById('testFeedback').style.display === 'none') {
+                    submitAnswer();
+                } else {
+                    nextTest();
+                }
+            }
+        });
+    </script>
+</body>
+</html>
